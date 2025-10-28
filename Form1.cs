@@ -1,4 +1,6 @@
-using MySql.Data.MySqlClient;
+using System;
+using System.Collections.Generic;
+using System.Windows.Forms;
 
 namespace Transacciones
 {
@@ -10,176 +12,83 @@ namespace Transacciones
             dgvVenta.AllowUserToAddRows = false;
         }
 
-        private void btnDescontinuar_Click(object sender, EventArgs e)
-        {
-            if (dgvVenta.CurrentRow == null)
-            {
-                MessageBox.Show("Seleccione un producto de la lista.", "Sin seleccion", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        private void AgregarProductoPorCodigo(string codigoLeido) {
+            if (string.IsNullOrEmpty(codigoLeido)) {
                 return;
             }
 
-            int idProducto = Convert.ToInt32(dgvVenta.CurrentRow.Cells["ProductoID"].Value);
-            string nombreProducto = dgvVenta.CurrentRow.Cells["Nombre"].Value.ToString();
+            try {
+                Producto p = ProductoDatos.BuscarPorCodigo(codigoLeido);
 
-            if (MessageBox.Show($"¿Seguro de descontinuar el producto '{nombreProducto}'?", "Confirmar", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.No)
-            {
-                return;
-            }
-
-            MySqlConnection conn = null;
-            MySqlTransaction transaccion = null;
-
-            try
-            {
-                conn = ConexionBD.ObtenerConexion();
-                conn.Open();
-                transaccion = conn.BeginTransaction();
-
-                string query = "UPDATE Productos SET Descontinuado = TRUE WHERE ProductoID = @id";
-
-                using (MySqlCommand cmd = new MySqlCommand(query, conn))
-                {
-                    cmd.Transaction = transaccion;
-                    cmd.Parameters.AddWithValue("@id", idProducto);
-
-                    int filasAfectadas = cmd.ExecuteNonQuery();
-
-                    if (filasAfectadas > 0)
-                    {
-                        transaccion.Commit();
-                        MessageBox.Show("Producto descontinuado.", "Exito", MessageBoxButtons.OK, MessageBoxIcon.Information);
-
-                        dgvVenta.CurrentRow.Cells["Descontinuado"].Value = true;
+                if(p != null) {
+                    if(p.Descontinuado) {
+                        MessageBox.Show("Producto descontinuado", "Producto Descontinuado", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
                     }
-                    else
-                    {
-                        transaccion.Rollback();
-                        MessageBox.Show("No se pudo encontrar el producto para descontinuar.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                try { transaccion?.Rollback(); } catch { }
-                MessageBox.Show("Error al descontinuar el producto: " + ex.Message, "Error en Transacción", MessageBoxButtons.OK, MessageBoxIcon.Stop);
-            }
-            finally
-            {
-                if (conn != null && conn.State == System.Data.ConnectionState.Open)
-                {
-                    conn.Close();
-                }
-            }
-        }
 
-
-        private void txtCodigoBarras_KeyDown(object sender, KeyEventArgs e)
-        {
-            if (e.KeyCode == Keys.Enter)
-            {
-                e.SuppressKeyPress = true;
-                string codigoLeido = txtCodigoBarras.Text.Trim();
-
-                if (string.IsNullOrEmpty(codigoLeido))
-                {
-                    return;
-                }
-
-                string query = "SELECT ProductoID, CodigoBarras, Nombre, Descontinuado, PrecioVenta, Descripcion, FechaCreacion FROM Productos WHERE CodigoBarras = @codigo";
-
-                try
-                {
-                    using (MySqlConnection conn = ConexionBD.ObtenerConexion())
-                    {
-                        conn.Open();
-                        using (MySqlCommand cmd = new MySqlCommand(query, conn))
-                        {
-                            cmd.Parameters.AddWithValue("@codigo", codigoLeido);
-
-                            using (MySqlDataReader reader = cmd.ExecuteReader())
-                            {
-                                if (reader.Read())
-                                {
-                                    dgvVenta.Rows.Add(
-                                        reader["ProductoID"],
-                                        reader["CodigoBarras"],
-                                        reader["Nombre"],
-                                        reader["Descontinuado"],
-                                        reader["PrecioVenta"],
-                                        reader["Descripcion"],
-                                        reader["FechaCreacion"]
-                                    );
-                                }
-                                else
-                                {
-                                    MessageBox.Show("Producto no encontrado.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                                }
-                            }
+                    int idProductoEncontrado = p.ProductoID;
+                    foreach(DataGridViewRow row in dgvVenta.Rows) {
+                        if(row.Cells["ProductoID"].Value != null && Convert.ToInt32(row.Cells["ProductoID"].Value) == idProductoEncontrado) {
+                            MessageBox.Show("Producto ya esta listado", "Producto Duplicado", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            return;
                         }
                     }
+
+                    dgvVenta.Rows.Add(
+                        p.ProductoID,
+                        p.CodigoBarras,
+                        p.Nombre,
+                        p.Descontinuado,
+                        p.PrecioVenta,
+                        p.Descripcion,
+                        p.FechaCreacion
+                    );
                 }
-                catch (Exception ex)
-                {
-                    MessageBox.Show("Error al conectar con la base de datos: " + ex.Message, "Error de Conexión", MessageBoxButtons.OK, MessageBoxIcon.Stop);
-                }
-                finally
-                {
-                    txtCodigoBarras.Clear();
-                    txtCodigoBarras.Focus();
-                }
-            }
-        }
-
-        private void btnBuscar_Click(object sender, EventArgs e)
-        {
-            string codigoLeido = txtCodigoBarras.Text.Trim();
-
-            if (string.IsNullOrEmpty(codigoLeido))
-            {
-                return;
-            }
-
-            string query = "SELECT ProductoID, CodigoBarras, Nombre, Descontinuado, PrecioVenta, Descripcion, FechaCreacion FROM Productos WHERE CodigoBarras = @codigo";
-
-            try
-            {
-                using (MySqlConnection conn = ConexionBD.ObtenerConexion())
-                {
-                    conn.Open();
-                    using (MySqlCommand cmd = new MySqlCommand(query, conn))
-                    {
-                        cmd.Parameters.AddWithValue("@codigo", codigoLeido);
-
-                        using (MySqlDataReader reader = cmd.ExecuteReader())
-                        {
-                            if (reader.Read())
-                            {
-                                dgvVenta.Rows.Add(
-                                    reader["ProductoID"],
-                                    reader["CodigoBarras"],
-                                    reader["Nombre"],
-                                    reader["Descontinuado"],
-                                    reader["PrecioVenta"],
-                                    reader["Descripcion"],
-                                    reader["FechaCreacion"]
-                                );
-                            }
-                            else
-                            {
-                                MessageBox.Show("Producto no encontrado.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                            }
-                        }
-                    }
+                else {
+                    MessageBox.Show("Producto no encontrado", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
-            catch (Exception ex)
-            {
-                MessageBox.Show("Error al conectar con la base de datos: " + ex.Message, "Error de Conexion", MessageBoxButtons.OK, MessageBoxIcon.Stop);
+            catch (Exception ex) {
+                MessageBox.Show("Error de conexion a la BD: " + ex.Message, "Error de Conexion", MessageBoxButtons.OK, MessageBoxIcon.Stop);
             }
-            finally
-            {
+            finally {
                 txtCodigoBarras.Clear();
                 txtCodigoBarras.Focus();
+            }
+        }
+
+        private void txtCodigoBarras_KeyDown(object sender, KeyEventArgs e) {
+            if (e.KeyCode == Keys.Enter) {
+                e.SuppressKeyPress = true;
+                AgregarProductoPorCodigo(txtCodigoBarras.Text.Trim());
+            }
+        }
+
+        private void btnBuscar_Click(object sender, EventArgs e) {
+            AgregarProductoPorCodigo(txtCodigoBarras.Text.Trim());
+        }
+
+        private void btnDescontinuar_Click(object sender, EventArgs e) {
+            if (dgvVenta.Rows.Count == 0) {
+                MessageBox.Show("No hay productos en la lista a descontinuar", "Lista vacia", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            if (MessageBox.Show($"¿Descontinuar los {dgvVenta.Rows.Count} productos de la lista?", "Confirmar", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.No) {
+                return;
+            }
+
+            List<int> idsParaDescontinuar = new List<int>();
+            foreach (DataGridViewRow row in dgvVenta.Rows) {
+                idsParaDescontinuar.Add(Convert.ToInt32(row.Cells["ProductoID"].Value));
+            }
+
+            try {
+                ProductoDatos.DescontinuarProductos(idsParaDescontinuar);
+                MessageBox.Show("Productos descontinuados", "Exito", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                dgvVenta.Rows.Clear();
+            } catch (Exception ex) {
+                MessageBox.Show("Error al descontinuar: " + ex.Message, "Error en Transaccion", MessageBoxButtons.OK, MessageBoxIcon.Stop);
             }
         }
     }
